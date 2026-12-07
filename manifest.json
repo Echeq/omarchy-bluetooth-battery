@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "echeq.bluetooth-battery",
+  "name": "Bluetooth Battery",
+  "version": "0.4.0",
+  "author": "Echeq",
+  "license": "MIT",
+  "description": "Category-aware Bluetooth battery chips with charging state, last connection time, right-click device detail, friendly names with inline rename, refresh, and a bar-view toggle",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Panel.qml" },
+  "barWidget": {
+    "displayName": "Bluetooth Battery",
+    "description": "Device categories, battery chips, charging state, last connection, detail view, inline rename, refresh, and a bar-view toggle",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": { "lowThreshold": 20, "maxBarDevices": 3, "showBarDevices": true },
+    "schema": [
+      {
+        "key": "lowThreshold",
+        "type": "integer",
+        "label": "Low battery threshold (%)",
+        "min": 1,
+        "max": 80,
+        "step": 1,
+        "defaultValue": 20
+      },
+      {
+        "key": "maxBarDevices",
+        "type": "integer",
+        "label": "Maximum devices shown in the bar",
+        "min": 1,
+        "max": 10,
+        "step": 1,
+        "defaultValue": 3
+      },
+      {
+        "key": "showBarDevices",
+        "type": "boolean",
+        "label": "Show device chips in the bar",
+        "defaultValue": true
+      }
+    ]
+  }
+}

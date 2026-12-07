@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluetooth Battery · Vista previa</title>
+<style>
+  :root {
+    --bg: #1a1b26;
+    --surface: #1f2335;
+    --text: #c0caf5;
+    --muted: #565f89;
+    --accent: #7aa2f7;
+    --warning: #e0af68;
+    --urgent: #f7768e;
+    --border: rgba(122, 162, 247, 0.18);
+    --glass: rgba(255, 255, 255, 0.04);
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    font-family: var(--font);
+    color: var(--text);
+    background:
+      radial-gradient(1100px 680px at 76% 2%, rgba(122, 162, 247, 0.11), transparent 62%),
+      radial-gradient(900px 620px at 14% 96%, rgba(187, 154, 247, 0.07), transparent 66%),
+      linear-gradient(158deg, #1a1b26 0%, #171821 52%, #1a1b26 100%);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(120% 100% at 50% 30%, transparent 48%, rgba(7, 8, 13, 0.52) 100%);
+  }
+
+  /* ── Top bar ─────────────────────────────────────────────── */
+  .bar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 20;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px;
+    background: linear-gradient(180deg, rgba(33, 37, 57, 0.82), rgba(26, 27, 38, 0.68));
+    border-bottom: 1px solid rgba(122, 162, 247, 0.10);
+    backdrop-filter: blur(20px) saturate(1.3);
+    -webkit-backdrop-filter: blur(20px) saturate(1.3);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  }
+
+  .workspaces {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 11.5px;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+  }
+  .workspaces .ws {
+    position: relative;
+    padding: 6px 1px;
+  }
+  .workspaces .ws.active {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .workspaces .ws.active::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    width: 14px;
+    height: 2px;
+    border-radius: 2px;
+    transform: translateX(-50%);
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(122, 162, 247, 0.7);
+  }
+
+  .context {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 100%;
+  }
+  .clock {
+    font-size: 12.5px;
+    color: var(--text);
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ctx-icon {
+    display: flex;
+    align-items: center;
+    color: #8b95bf;
+  }
+  .ctx-icon svg { display: block; width: 16px; height: 16px; }
+
+  /* ── Bar device chips ────────────────────────────────────── */
+  .widget-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+  }
+  .bar-devices {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 30px;
+    padding: 2px 4px;
+    border: 1px solid rgba(122, 162, 247, 0.30);
+    border-radius: 9px;
+    background: linear-gradient(180deg, rgba(122, 162, 247, 0.14), rgba(122, 162, 247, 0.07));
+    box-shadow:
+      0 0 0 3px rgba(122, 162, 247, 0.07),
+      0 0 22px rgba(122, 162, 247, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+  }
+  .bar-devices::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 28px;
+    height: 2px;
+    border-radius: 2px;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    box-shadow: 0 0 8px rgba(122, 162, 247, 0.8);
+  }
+  .bar-device {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 100%;
+    padding: 0 6px;
+    border-radius: 6px;
+    color: var(--tone, var(--accent));
+    font-size: 10.8px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .bar-device + .bar-device {
+    box-shadow: inset 1px 0 0 rgba(122, 162, 247, 0.15);
+  }
+  .bar-device svg {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+  }
+  .bar-device.is-urgent {
+    text-shadow: 0 0 10px rgba(247, 118, 142, 0.45);
+  }
+
+  /* ── Popup ───────────────────────────────────────────────── */
+  .popover-anchor {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 60;
+    width: min(360px, calc(100vw - 24px));
+    animation: pop-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .popover {
+    width: 100%;
+    padding: 14px 14px 12px;
+    border: 1px solid rgba(122, 162, 247, 0.21);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(41, 46, 69, 0.97), rgba(33, 38, 58, 0.96));
+    box-shadow:
+      0 28px 70px rgba(0, 0, 0, 0.55),
+      0 2px 8px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(22px) saturate(1.25);
+    -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  }
+
+  .pop-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .header-tile {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(122, 162, 247, 0.26);
+    border-radius: 10px;
+    background: linear-gradient(145deg, rgba(122, 162, 247, 0.20), rgba(122, 162, 247, 0.07));
+    color: var(--accent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      0 0 18px rgba(122, 162, 247, 0.12);
+  }
+  .header-tile svg { width: 21px; height: 21px; }
+
+  .head-text {
+    flex: 1;
+    min-width: 0;
+    padding-top: 1px;
+  }
+  .head-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: #dbe2ff;
+  }
+  .head-sub {
+    margin-top: 3px;
+    font-size: 10.8px;
+    color: #7d87ae;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .head-sub .low {
+    color: var(--urgent);
+    font-weight: 600;
+    text-shadow: 0 0 10px rgba(247, 118, 142, 0.35);
+  }
+
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 4px;
+  }
+  .power-ico {
+    display: flex;
+    color: var(--accent);
+    opacity: 0.8;
+  }
+  .power-ico svg { width: 13px; height: 13px; }
+
+  .switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 34px;
+    height: 19px;
+    padding: 0;
+    border: 1px solid rgba(122, 162, 247, 0.5);
+    border-radius: 999px;
+    background: linear-gradient(180deg, #7aa2f7, #5d8bf0);
+    box-shadow: 0 0 12px rgba(122, 162, 247, 0.28);
+    cursor: pointer;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #eaf0ff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+  .switch.small {
+    width: 30px;
+    height: 17px;
+    border-color: rgba(122, 162, 247, 0.45);
+    box-shadow: 0 0 10px rgba(122, 162, 247, 0.22);
+  }
+  .switch.small::after {
+    top: 2px;
+    right: 2px;
+    width: 11px;
+    height: 11px;
+  }
+
+  /* ── Scan row ────────────────────────────────────────────── */
+  .scan-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 12px 2px 0;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 9px;
+    border: 1px solid rgba(122, 162, 247, 0.22);
+    border-radius: 999px;
+    background: rgba(122, 162, 247, 0.10);
+    color: #c7d3ff;
+    font: inherit;
+    font-size: 10.8px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+  .chip:hover {
+    background: rgba(122, 162, 247, 0.17);
+    border-color: rgba(122, 162, 247, 0.36);
+    color: #e2e8ff;
+  }
+  .chip svg { width: 13px; height: 13px; color: var(--accent); }
+
+  .scan-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.3px;
+    color: #7d87ae;
+  }
+  .pulse {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(122, 162, 247, 0.9);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50%      { opacity: 1;    transform: scale(1); }
+  }
+
+  /* ── Sections + rows ─────────────────────────────────────── */
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 13px 6px 5px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    color: #707aa3;
+  }
+  .section-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(122, 162, 247, 0.14), transparent);
+  }
+  .section-title.remembered { margin-top: 10px; }
+
+  .devices {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .device {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 8px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+  }
+  .device:hover,
+  .device.is-hover {
+    background: rgba(122, 162, 247, 0.07);
+    border-color: rgba(122, 162, 247, 0.14);
+  }
+  .device:focus-visible {
+    outline: 2px solid rgba(122, 162, 247, 0.6);
+    outline-offset: 1px;
+  }
+
+  .tile {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(122, 162, 247, 0.16);
+    border-radius: 10px;
+    background: rgba(122, 162, 247, 0.09);
+    color: var(--tone, var(--accent));
+  }
+  .tile svg { width: 19px; height: 19px; }
+  .tone-warning .tile {
+    border-color: rgba(224, 175, 104, 0.16);
+    background: rgba(224, 175, 104, 0.08);
+  }
+  .tone-urgent .tile {
+    border-color: rgba(247, 118, 142, 0.18);
+    background: rgba(247, 118, 142, 0.09);
+  }
+  .tone-muted .tile {
+    border-color: rgba(86, 95, 137, 0.22);
+    background: rgba(86, 95, 137, 0.13);
+    color: #8f98bd;
+  }
+
+  .device-main { min-width: 0; }
+  .device-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.005em;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .device-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 10.3px;
+    color: #7d87ae;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .meta-dot {
+    flex: 0 0 5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 7px rgba(122, 162, 247, 0.9);
+  }
+  .meta-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .level {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    min-width: 76px;
+  }
+  .reading {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .bat { display: block; color: var(--tone, var(--accent)); }
+  .bolt {
+    width: 11px;
+    height: 12px;
+    flex: 0 0 auto;
+    color: var(--accent);
+    filter: drop-shadow(0 0 5px rgba(122, 162, 247, 0.55));
+  }
+  .pct {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--tone, var(--accent));
+    font-variant-numeric: tabular-nums;
+  }
+  .tone-muted .pct { color: #9aa3c7; }
+  .tone-urgent .pct { text-shadow: 0 0 13px rgba(247, 118, 142, 0.55); }
+
+  .gauge {
+    position: relative;
+    width: 64px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(192, 202, 245, 0.10);
+    overflow: hidden;
+  }
+  .gauge i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--tone, var(--accent));
+    box-shadow: 0 0 8px rgba(122, 162, 247, 0.35);
+  }
+  .tone-warning .gauge i { box-shadow: 0 0 8px rgba(224, 175, 104, 0.35); }
+  .tone-urgent .gauge i { box-shadow: 0 0 10px rgba(247, 118, 142, 0.55); }
+  .tone-muted .gauge i { opacity: 0.8; box-shadow: none; }
+  .gauge.is-charging::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 46%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+    animation: gauge-shimmer 2.1s ease-in-out infinite;
+  }
+  @keyframes gauge-shimmer {
+    0%   { transform: translateX(-140%); opacity: 0; }
+    18%  { opacity: 1; }
+    82%  { opacity: 1; }
+    100% { transform: translateX(280%); opacity: 0; }
+  }
+
+  .no-battery {
+    font-size: 10.5px;
+    color: #7d87ae;
+    white-space: nowrap;
+  }
+
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 9px;
+    padding: 8px 6px 2px;
+    border-top: 1px solid rgba(122, 162, 247, 0.10);
+  }
+  .settings-label {
+    font-size: 10.5px;
+    color: #7d87ae;
+    letter-spacing: 0.01em;
+  }
+  .footer-hint {
+    margin-top: 2px;
+    padding: 4px 4px 1px;
+    border-top: 0;
+    text-align: center;
+    font-size: 10.3px;
+    color: #7d87ae;
+    letter-spacing: 0.01em;
+  }
+
+  .caption {
+    margin-top: 9px;
+    text-align: center;
+    font-size: 10.2px;
+    letter-spacing: 0.02em;
+    color: rgba(125, 135, 174, 0.85);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+
+  @media (max-width: 900px) {
+    .bar { padding: 0 12px; }
+    .workspaces { gap: 10px; }
+    .context { gap: 12px; }
+    .popover-anchor { right: 0; }
+  }
+  @media (max-width: 620px) {
+    .workspaces { display: none; }
+    .bar-device { padding: 0 4px; gap: 4px; }
+    .popover-anchor { width: calc(100vw - 24px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .popover-anchor, .pulse { animation: none; }
+    .gauge.is-charging::after { animation: none; opacity: 0; }
+    .device, .chip { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="bar">
+  <div class="workspaces" aria-hidden="true">
+    <span class="ws">1</span>
+    <span class="ws active">2</span>
+    <span class="ws">3</span>
+    <span class="ws">4</span>
+    <span class="ws">5</span>
+  </div>
+
+  <div class="context">
+    <span class="clock">18:42</span>
+
+    <span class="ctx-icon" aria-label="Volumen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z"/>
+        <path d="M15.2 9.3a4 4 0 0 1 0 5.4"/>
+        <path d="M18 7a7.5 7.5 0 0 1 0 10"/>
+      </svg>
+    </span>
+
+    <span class="ctx-icon" aria-label="Wi-Fi">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9.5a12 12 0 0 1 16 0"/>
+        <path d="M7 13a8 8 0 0 1 10 0"/>
+        <path d="M10 16.5a4 4 0 0 1 4 0"/>
+        <circle cx="12" cy="19.5" r="1" fill="currentColor" stroke="none"/>
+      </svg>
+    </span>
+
+    <div class="widget-wrap">
+      <div class="bar-devices" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="true" aria-label="Baterías Bluetooth: Sony WH-1000XM5 68%, Logitech MX Master 3S 24%, AirPods Pro 12%">
+        <span class="bar-device" style="--tone: #7aa2f7;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 15v-3a8 8 0 0 1 16 0v3"/>
+            <rect x="2.5" y="13.5" width="5" height="7" rx="2.5"/>
+            <rect x="16.5" y="13.5" width="5" height="7" rx="2.5"/>
+          </svg>
+          <span>68%</span>
+        </span>
+        <span class="bar-device" style="--tone: #e0af68;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.75C8.4 2.75 5.75 5.45 5.75 8.85v5.9c0 3.7 2.65 6.75 6.25 6.75s6.25-3.05 6.25-6.75v-5.9c0-3.4-2.65-6.1-6.25-6.1Z"/>
+            <rect x="10.3" y="5.1" width="3.4" height="5" rx="1.7" fill="currentColor" stroke="none"/>
+          </svg>
+          <span>24%</span>
+        </span>
+        <span class="bar-device is-urgent" style="--tone: #f7768e;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="6.5" r="3.25"/>
+            <path d="M8 9.75V20"/>
+            <circle cx="16" cy="6.5" r="3.25"/>
+            <path d="M16 9.75V20"/>
+          </svg>
+          <span>12%</span>
+        </span>
+      </div>
+
+      <div class="popover-anchor">
+        <section class="popover" role="dialog" aria-label="Bluetooth">
+          <div class="pop-head">
+            <div class="header-tile">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/>
+              </svg>
+            </div>
+            <div class="head-text">
+              <div class="head-title">Bluetooth</div>
+              <div class="head-sub">3 conectados · batería más baja <span class="low">12%</span></div>
+            </div>
+            <div class="head-actions">
+              <span class="power-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3v8"/>
+                  <path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>
+                </svg>
+              </span>
+              <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Bluetooth encendido"></button>
+            </div>
+          </div>
+
+          <div class="scan-row">
+            <button class="chip" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 12 19 5"/>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
+                <path d="M4.5 12a7.5 7.5 0 0 1 7.5-7.5"/>
+                <path d="M7.5 12A4.5 4.5 0 0 1 12 7.5"/>
+                <path d="M12 19.5A7.5 7.5 0 0 1 4.5 12"/>
+                <path d="M12 16.5a4.5 4.5 0 0 1-4.5-4.5"/>
+              </svg>
+              Detener
+            </button>
+            <span class="scan-hint"><span class="pulse"></span>Buscando…</span>
+          </div>
+
+          <div class="section-title">CONECTADOS</div>
+          <div class="devices">
+            <button class="device tone-accent" type="button" style="--tone: #7aa2f7;">
+              <span class="tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 15v-3a8 8 0 0 1 16 0v3"/>
+                  <rect x="2.5" y="13.5" width="5" height="7" rx="2.5"/>
+                  <rect x="16.5" y="13.5" width="5" height="7" rx="2.5"/>
+                </svg>
+              </span>
+              <span class="device-main">
+                <span class="device-name">Sony WH-1000XM5</span>
+                <span class="device-meta"><span class="meta-dot"></span><span class="meta-text">Cascos · Cargando · 1 h 42 min</span></span>
+              </span>
+              <span class="level">
+                <span class="reading">
+                  <svg class="bat" viewBox="0 0 22 12" width="20" height="11" aria-hidden="true">
+                    <rect x="1" y="1.5" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.2"/>
+                    <rect x="18.2" y="4" width="1.8" height="4" rx="0.9" fill="currentColor" fill-opacity="0.5"/>
+                    <rect x="3" y="3.5" width="8.2" height="5" rx="1" fill="currentColor"/>
+                  </svg>
+                  <svg class="bolt" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M13 2 4.5 13H11l-1 9L19.5 10H13l1-8Z" fill="currentColor"/>
+                  </svg>
+                  <span class="pct">68%</span>
+                </span>
+                <span class="gauge is-charging"><i style="width: 68%"></i></span>
+              </span>
+            </button>
+
+            <button class="device tone-warning is-hover" type="button" style="--tone: #e0af68;">
+              <span class="tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2.75C8.4 2.75 5.75 5.45 5.75 8.85v5.9c0 3.7 2.65 6.75 6.25 6.75s6.25-3.05 6.25-6.75v-5.9c0-3.4-2.65-6.1-6.25-6.1Z"/>
+                  <rect x="10.3" y="5.1" width="3.4" height="5" rx="1.7" fill="currentColor" stroke="none"/>
+                </svg>
+              </span>
+              <span class="device-main">
+                <span class="device-name">Logitech MX Master 3S</span>
+                <span class="device-meta"><span class="meta-dot"></span><span class="meta-text">Ratón · Conectado · 3 h 05 min</span></span>
+              </span>
+              <span class="level">
+                <span class="reading">
+                  <svg class="bat" viewBox="0 0 22 12" width="20" height="11" aria-hidden="true">
+                    <rect x="1" y="1.5" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.2"/>
+                    <rect x="18.2" y="4" width="1.8" height="4" rx="0.9" fill="currentColor" fill-opacity="0.5"/>
+                    <rect x="3" y="3.5" width="2.9" height="5" rx="1" fill="currentColor"/>
+                  </svg>
+                  <span class="pct">24%</span>
+                </span>
+                <span class="gauge"><i style="width: 24%"></i></span>
+              </span>
+            </button>
+
+            <button class="device tone-urgent" type="button" style="--tone: #f7768e;">
+              <span class="tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="8" cy="6.5" r="3.25"/>
+                  <path d="M8 9.75V20"/>
+                  <circle cx="16" cy="6.5" r="3.25"/>
+                  <path d="M16 9.75V20"/>
+                </svg>
+              </span>
+              <span class="device-main">
+                <span class="device-name">AirPods Pro</span>
+                <span class="device-meta"><span class="meta-dot"></span><span class="meta-text">Audífonos · Conectado · 18 min</span></span>
+              </span>
+              <span class="level">
+                <span class="reading">
+                  <svg class="bat" viewBox="0 0 22 12" width="20" height="11" aria-hidden="true">
+                    <rect x="1" y="1.5" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.2"/>
+                    <rect x="18.2" y="4" width="1.8" height="4" rx="0.9" fill="currentColor" fill-opacity="0.5"/>
+                    <rect x="3" y="3.5" width="1.5" height="5" rx="0.75" fill="currentColor"/>
+                  </svg>
+                  <span class="pct">12%</span>
+                </span>
+                <span class="gauge"><i style="width: 12%"></i></span>
+              </span>
+            </button>
+          </div>
+
+          <div class="section-title remembered">RECORDADOS</div>
+          <div class="devices">
+            <button class="device tone-muted" type="button" style="--tone: #565f89;">
+              <span class="tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="5" width="20" height="14" rx="2.5"/>
+                  <path d="M5 9h1.5M8.5 9H10M12 9h1.5M15.5 9H17M19 9h.5"/>
+                  <path d="M5 12.5h1.5M8.5 12.5H10M12 12.5h1.5M15.5 12.5H17M19 12.5h.5"/>
+                  <path d="M7 16h10"/>
+                </svg>
+              </span>
+              <span class="device-main">
+                <span class="device-name">Keychron K3 Pro</span>
+                <span class="device-meta"><span class="meta-text">Teclado · Última conexión hace 2 días</span></span>
+              </span>
+              <span class="level">
+                <span class="reading">
+                  <svg class="bat" viewBox="0 0 22 12" width="20" height="11" aria-hidden="true">
+                    <rect x="1" y="1.5" width="16" height="9" rx="2" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.2"/>
+                    <rect x="18.2" y="4" width="1.8" height="4" rx="0.9" fill="currentColor" fill-opacity="0.5"/>
+                    <rect x="3" y="3.5" width="10.9" height="5" rx="1" fill="currentColor"/>
+                  </svg>
+                  <span class="pct">91%</span>
+                </span>
+                <span class="gauge"><i style="width: 91%"></i></span>
+              </span>
+            </button>
+
+            <button class="device tone-muted" type="button" style="--tone: #565f89;">
+              <span class="tile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="8" cy="6.5" r="3.25"/>
+                  <path d="M8 9.75V20"/>
+                  <circle cx="16" cy="6.5" r="3.25"/>
+                  <path d="M16 9.75V20"/>
+                </svg>
+              </span>
+              <span class="device-main">
+                <span class="device-name">Galaxy Buds2 Pro</span>
+                <span class="device-meta"><span class="meta-text">Audífonos · Última conexión hace 5 h</span></span>
+              </span>
+              <span class="level">
+                <span class="no-battery">Sin batería</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <span class="settings-label">Mostrar chips en la barra</span>
+            <button class="switch small" type="button" role="switch" aria-checked="true" aria-label="Mostrar chips en la barra"></button>
+          </div>
+
+          <div class="footer-hint">Clic en un dispositivo para ver detalles</div>
+        </section>
+
+        <div class="caption">Vista previa estática · datos de ejemplo</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+</body>
+</html>
